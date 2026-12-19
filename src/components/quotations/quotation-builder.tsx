@@ -18,6 +18,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { FormField } from "@/components/shared/form-field";
 import { SegmentedControl } from "@/components/shared/segmented-control";
 import { LineItemRow } from "@/components/quotations/line-item-row";
+import { CustomerHistoryCard } from "@/components/quotations/customer-history-card";
 import { CustomerFormDialog } from "@/components/customers/customer-form-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -47,7 +48,7 @@ import {
   type QuotationFormValues,
   type QuotationPayload,
 } from "@/lib/validations/quotation";
-import type { Customer, QuotationFull } from "@/lib/types/database";
+import type { Customer, QuotationFull, QuotationItem } from "@/lib/types/database";
 
 type ItemValues = NonNullable<QuotationFormValues["items"]>[number];
 
@@ -141,7 +142,7 @@ export function QuotationBuilder({
     mode: "onSubmit",
   });
 
-  const { fields, append, remove, replace } = useFieldArray({ control, name: "items" });
+  const { fields, append, remove, replace, move } = useFieldArray({ control, name: "items" });
 
   // Read the calculator hand-off after mount — sessionStorage does not exist
   // during SSR, so doing it in defaultValues would break hydration.
@@ -156,8 +157,10 @@ export function QuotationBuilder({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const watchedItems = watch("items");
-  const items = useMemo(() => (watchedItems ?? []) as ItemValues[], [watchedItems]);
+  // watch() returns the form's own array, which react-hook-form mutates in
+  // place: its reference does not change on a keystroke, so nothing derived
+  // from it may be memoised on it, or the totals go stale until a line is added.
+  const items = (watch("items") ?? []) as ItemValues[];
 
   const activeProducts = useMemo(
     () => (products ?? []).filter((p) => p.is_active),
@@ -171,6 +174,29 @@ export function QuotationBuilder({
   );
 
   const gstEnabled = watch("gst_enabled") !== false;
+  const customerId = watch("customer_id");
+
+  /** Copy lines from one of the customer's earlier documents into this one. */
+  function handleUseHistoryItems(past: QuotationItem[]) {
+    const copied: ItemValues[] = past.map((item) => ({
+      // Only keep the product link if that product is still sold.
+      product_id: item.product_id && productById.get(item.product_id)?.is_active ? item.product_id : null,
+      description: item.description,
+      rate_type: item.rate_type,
+      width: item.width ?? "",
+      height: item.height ?? "",
+      qty: Number(item.qty),
+      // The pre-discount rate, so the slab is applied fresh to the new size.
+      rate: Number(item.base_rate ?? item.rate),
+      gst_percent: Number(item.gst_percent),
+    }));
+    const current = items;
+    const onlyBlank =
+      current.length === 1 && !current[0]?.product_id && !current[0]?.description && !Number(current[0]?.rate);
+    if (onlyBlank) replace(copied);
+    else append(copied);
+    toast.success(`${copied.length} line${copied.length === 1 ? "" : "s"} added`);
+  }
 
   const toCalcLine = useCallback(
     (item: ItemValues): CalcLine => ({
@@ -187,7 +213,7 @@ export function QuotationBuilder({
     [productById, gstEnabled],
   );
 
-  const totals = useMemo(() => calcTotals(items.map(toCalcLine)), [items, toCalcLine]);
+  const totals = calcTotals(items.map(toCalcLine));
 
   /** Picking a product pre-fills description, rate type, rate and GST. */
   function handleProductChange(index: number, productId: string) {
@@ -359,6 +385,14 @@ export function QuotationBuilder({
           </CardContent>
         </Card>
 
+        {customerId && !loading ? (
+          <CustomerHistoryCard
+            customerId={customerId}
+            excludeId={quotation?.id}
+            onUseItems={handleUseHistoryItems}
+          />
+        ) : null}
+
         <Card>
           <CardHeader className="flex-row items-center justify-between border-b border-border py-3.5">
             <CardTitle className="flex items-center gap-2">
@@ -391,6 +425,8 @@ export function QuotationBuilder({
                   onProductChange={handleProductChange}
                   onRemove={remove}
                   removable={fields.length > 1}
+                  onMoveUp={index > 0 ? () => move(index, index - 1) : undefined}
+                  onMoveDown={index < fields.length - 1 ? () => move(index, index + 1) : undefined}
                   gstEnabled={gstEnabled}
                 />
               ))

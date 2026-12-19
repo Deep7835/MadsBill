@@ -35,7 +35,8 @@ import { fetchProducts } from "@/lib/queries";
 import { calcLine, calcTotals, type CalcLine } from "@/lib/calc";
 import { formatCurrency, formatNumber } from "@/lib/format";
 import { stashDraftItems, type DraftItem } from "@/lib/draft";
-import type { Product, RateType } from "@/lib/types/database";
+import { groupByCategory } from "@/lib/utils";
+import type { RateType } from "@/lib/types/database";
 
 interface Row {
   key: string;
@@ -82,15 +83,7 @@ export function PriceCalculatorView() {
     [products],
   );
 
-  const grouped = useMemo(
-    () =>
-      activeProducts.reduce<Record<string, Product[]>>((acc, p) => {
-        const key = p.category || "Other";
-        (acc[key] ??= []).push(p);
-        return acc;
-      }, {}),
-    [activeProducts],
-  );
+  const grouped = useMemo(() => groupByCategory(activeProducts), [activeProducts]);
 
   const toCalcLine = (row: Row): CalcLine => ({
     rate_type: row.rateType,
@@ -266,7 +259,7 @@ export function PriceCalculatorView() {
                               </SelectItem>
                             </SelectGroup>
                             <Separator className="my-1" />
-                            {Object.entries(grouped).map(([category, items]) => (
+                            {grouped.map(([category, items]) => (
                               <SelectGroup key={category}>
                                 <SelectLabel>{category}</SelectLabel>
                                 {items.map((product) => (

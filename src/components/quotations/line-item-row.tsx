@@ -1,7 +1,7 @@
 "use client";
 
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Delete02Icon } from "@hugeicons/core-free-icons";
+import { ArrowDown01Icon, ArrowUp01Icon, Delete02Icon } from "@hugeicons/core-free-icons";
 import type { UseFormRegister, FieldErrors, UseFormSetValue } from "react-hook-form";
 
 import { Button } from "@/components/ui/button";
@@ -22,7 +22,7 @@ import { SegmentedControl } from "@/components/shared/segmented-control";
 import { UnitConverter } from "@/components/calculator/unit-converter";
 import { calcLine } from "@/lib/calc";
 import { formatCurrency, formatNumber } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { cn, groupByCategory } from "@/lib/utils";
 import type { Product } from "@/lib/types/database";
 import type { QuotationFormValues } from "@/lib/validations/quotation";
 
@@ -36,6 +36,9 @@ interface LineItemRowProps {
   onProductChange: (index: number, productId: string) => void;
   onRemove: (index: number) => void;
   removable: boolean;
+  /** Move this line one place up / down; undefined at either end. */
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
   /** False on a non-GST document — the per-line GST picker is hidden. */
   gstEnabled?: boolean;
 }
@@ -50,6 +53,8 @@ export function LineItemRow({
   onProductChange,
   onRemove,
   removable,
+  onMoveUp,
+  onMoveDown,
   gstEnabled = true,
 }: LineItemRowProps) {
   const itemErrors = Array.isArray(errors) ? errors[index] : undefined;
@@ -66,11 +71,7 @@ export function LineItemRow({
     slabs: product,
   });
 
-  const grouped = products.reduce<Record<string, Product[]>>((acc, p) => {
-    const key = p.category || "Other";
-    (acc[key] ??= []).push(p);
-    return acc;
-  }, {});
+  const grouped = groupByCategory(products);
 
   const fieldError = (message?: string) =>
     message ? <p className="mt-1 text-xs font-medium text-destructive">{message}</p> : null;
@@ -89,6 +90,32 @@ export function LineItemRow({
       {/* Toolbar: which line, how it is priced, and the line's own tools. */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
         <div className="flex items-center gap-2">
+          <div className="flex items-center rounded-md border border-border">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-7 rounded-r-none text-muted-foreground"
+              onClick={onMoveUp}
+              disabled={!onMoveUp}
+              aria-label={`Move item ${index + 1} up`}
+              title="Move up"
+            >
+              <HugeiconsIcon icon={ArrowUp01Icon} className="size-4" />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-7 rounded-l-none border-l border-border text-muted-foreground"
+              onClick={onMoveDown}
+              disabled={!onMoveDown}
+              aria-label={`Move item ${index + 1} down`}
+              title="Move down"
+            >
+              <HugeiconsIcon icon={ArrowDown01Icon} className="size-4" />
+            </Button>
+          </div>
           <span className="text-[13px] font-semibold tabular-nums text-foreground">Item {index + 1}</span>
           {isCustom ? (
             <Badge variant="outline" className="h-5 px-1.5 text-[11px] font-medium text-muted-foreground">
@@ -147,7 +174,7 @@ export function LineItemRow({
                   </SelectItem>
                 </SelectGroup>
                 <Separator className="my-1" />
-                {Object.entries(grouped).map(([category, items]) => (
+                {grouped.map(([category, items]) => (
                   <SelectGroup key={category}>
                     <SelectLabel>{category}</SelectLabel>
                     {items.map((product) => (

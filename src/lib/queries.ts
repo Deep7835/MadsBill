@@ -2,6 +2,7 @@
 
 import { createClient } from "@/lib/supabase/client";
 import { round2 } from "@/lib/format";
+import { compareText } from "@/lib/utils";
 import type { ReportInvoice } from "@/lib/reports";
 import type {
   CommunicationLog,
@@ -80,13 +81,12 @@ export async function fetchProduct(id: string): Promise<Product> {
 
 export async function fetchProducts(): Promise<Product[]> {
   const supabase = createClient();
-  return unwrap(
-    await supabase
-      .from("products")
-      .select("*")
-      .order("category", { ascending: true })
-      .order("name", { ascending: true }),
+  const products = unwrap(
+    await supabase.from("products").select("*").order("name", { ascending: true }),
   ) as Product[];
+  // Sorted here too: Postgres collation can put capitals before lowercase
+  // and "10" before "2"; every product list in the app reads this order.
+  return products.sort((a, b) => compareText(a.name, b.name));
 }
 
 export async function saveProduct(
@@ -194,6 +194,39 @@ export async function fetchQuotation(id: string): Promise<QuotationFull> {
     .order("payment_date", { ascending: false });
 
   return { ...quotation, items, payments: (payments as Payment[]) ?? [] };
+}
+
+export type CustomerHistoryDoc = Quotation & { items: QuotationItem[] };
+
+/** A customer's most recent documents with their lines, newest first. */
+export async function fetchCustomerHistory(
+  customerId: string,
+  limit = 10,
+): Promise<CustomerHistoryDoc[]> {
+  const supabase = createClient();
+  const docs = unwrap(
+    await supabase
+      .from("quotations")
+      .select("*")
+      .eq("customer_id", customerId)
+      .order("date", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(limit),
+  ) as Quotation[];
+  if (!docs.length) return [];
+
+  const items = unwrap(
+    await supabase
+      .from("quotation_items")
+      .select("*")
+      .in(
+        "quotation_id",
+        docs.map((d) => d.id),
+      )
+      .order("position", { ascending: true }),
+  ) as QuotationItem[];
+
+  return docs.map((doc) => ({ ...doc, items: items.filter((i) => i.quotation_id === doc.id) }));
 }
 
 export interface QuotationWritePayload {
