@@ -5,9 +5,12 @@ export const metadata: Metadata = { title: "Document" };
 
 export default async function QuotationDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ share?: string }>;
 }) {
   const { id } = await params;
-  return <QuotationDetailView quotationId={id} />;
+  const { share } = await searchParams;
+  return <QuotationDetailView quotationId={id} autoShare={share === "1"} />;
 }

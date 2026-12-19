@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -47,7 +47,14 @@ import { downloadQuotationPdf, printQuotationPdf } from "@/lib/pdf/quotation-pdf
 import { formatCurrency, formatDate } from "@/lib/format";
 import type { Customer, PaymentStatus } from "@/lib/types/database";
 
-export function QuotationDetailView({ quotationId }: { quotationId: string }) {
+export function QuotationDetailView({
+  quotationId,
+  autoShare = false,
+}: {
+  quotationId: string;
+  /** Open the WhatsApp dialog once loaded — set by "Create & send on WhatsApp". */
+  autoShare?: boolean;
+}) {
   const router = useRouter();
   const fetcher = useCallback(() => fetchQuotation(quotationId), [quotationId]);
 
@@ -65,6 +72,18 @@ export function QuotationDetailView({ quotationId }: { quotationId: string }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [recordPaymentOpen, setRecordPaymentOpen] = useState(false);
   const [deletingPaymentId, setDeletingPaymentId] = useState<string | null>(null);
+  const [justCreated, setJustCreated] = useState(false);
+
+  // Coming straight from the builder: open the WhatsApp dialog once the
+  // document has loaded, and drop ?share=1 so a refresh does not reopen it.
+  const autoShareDone = useRef(false);
+  useEffect(() => {
+    if (!autoShare || autoShareDone.current || !data) return;
+    autoShareDone.current = true;
+    setJustCreated(true);
+    setShareOpen(true);
+    router.replace(`/quotations/${quotationId}`, { scroll: false });
+  }, [autoShare, data, quotationId, router]);
 
   async function handleDownload() {
     if (!data) return;
@@ -397,6 +416,7 @@ export function QuotationDetailView({ quotationId }: { quotationId: string }) {
         onOpenChange={setShareOpen}
         quotation={data}
         settings={settings ?? null}
+        intro={justCreated ? `${data.quote_number} is saved.` : undefined}
       />
 
       {effectiveCustomer && (

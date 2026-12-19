@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Controller, useFieldArray, useForm } from "react-hook-form";
@@ -11,6 +11,7 @@ import {
   Add01Icon,
   UserAdd01Icon,
   FloppyDiskIcon,
+  Comment01Icon,
 } from "@hugeicons/core-free-icons";
 import { toast } from "sonner";
 
@@ -128,6 +129,8 @@ export function QuotationBuilder({
 
   const [submitting, setSubmitting] = useState(false);
   const [customerDialogOpen, setCustomerDialogOpen] = useState(false);
+  /** Set by whichever submit button was clicked: send on WhatsApp after saving? */
+  const sendAfterSave = useRef(false);
 
   const {
     register,
@@ -281,8 +284,9 @@ export function QuotationBuilder({
         ? await updateQuotation(quotation.id, payload)
         : await createQuotation(payload);
 
-      toast.success(isEdit ? "Quotation updated" : `Quotation ${saved.quote_number} created`);
-      router.push(`/quotations/${saved.id}`);
+      const label = values.status === "invoice" ? "Invoice" : "Quotation";
+      toast.success(isEdit ? `${label} updated` : `${label} ${saved.quote_number} created`);
+      router.push(`/quotations/${saved.id}${sendAfterSave.current ? "?share=1" : ""}`);
       router.refresh();
     } catch (err) {
       toast.error("Could not save quotation", {
@@ -314,7 +318,22 @@ export function QuotationBuilder({
         <Button asChild variant="ghost">
           <Link href={isEdit ? `/quotations/${quotation.id}` : "/quotations"}>Cancel</Link>
         </Button>
-        <Button type="submit" form="quotation-form" loading={submitting}>
+        <Button
+          type="submit"
+          form="quotation-form"
+          variant="outline"
+          disabled={submitting}
+          onClick={() => (sendAfterSave.current = true)}
+        >
+          <HugeiconsIcon icon={Comment01Icon} />
+          {isEdit ? "Save & send on WhatsApp" : "Create & send on WhatsApp"}
+        </Button>
+        <Button
+          type="submit"
+          form="quotation-form"
+          loading={submitting}
+          onClick={() => (sendAfterSave.current = false)}
+        >
           <HugeiconsIcon icon={FloppyDiskIcon} />
           {isEdit ? "Save changes" : "Create quotation"}
         </Button>
@@ -584,9 +603,24 @@ export function QuotationBuilder({
               </div>
 
 
-              <Button type="submit" className="mt-4 w-full" loading={submitting}>
+              <Button
+                type="submit"
+                className="mt-4 w-full"
+                loading={submitting}
+                onClick={() => (sendAfterSave.current = false)}
+              >
                 <HugeiconsIcon icon={FloppyDiskIcon} />
                 {isEdit ? "Save changes" : "Create quotation"}
+              </Button>
+              <Button
+                type="submit"
+                variant="outline"
+                className="w-full"
+                disabled={submitting}
+                onClick={() => (sendAfterSave.current = true)}
+              >
+                <HugeiconsIcon icon={Comment01Icon} />
+                {isEdit ? "Save & send on WhatsApp" : "Create & send on WhatsApp"}
               </Button>
             </CardContent>
           </Card>
