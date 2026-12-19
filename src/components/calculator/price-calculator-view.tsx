@@ -10,6 +10,8 @@ import {
   ReceiptTextIcon,
   RotateLeft01Icon,
   Delete02Icon,
+  ArrowUp01Icon,
+  ArrowDown01Icon,
 } from "@hugeicons/core-free-icons";
 import { toast } from "sonner";
 
@@ -103,6 +105,17 @@ export function PriceCalculatorView() {
 
   function update(key: string, patch: Partial<Row>) {
     setRows((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)));
+  }
+
+  /** Swap a line with its neighbour; `by` is -1 for up, +1 for down. */
+  function moveRow(index: number, by: -1 | 1) {
+    setRows((current) => {
+      const target = index + by;
+      if (target < 0 || target >= current.length) return current;
+      const next = [...current];
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
   }
 
   function pickProduct(key: string, productId: string) {
@@ -200,6 +213,32 @@ export function PriceCalculatorView() {
                     {/* Header bar: Line #, Custom Badge, Rate Type, and Delete */}
                     <div className="flex items-center justify-between gap-2 border-b border-border/50 pb-3">
                       <div className="flex items-center gap-2">
+                        <div className="flex items-center rounded-md border border-border">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="size-7 rounded-r-none text-muted-foreground"
+                            onClick={() => moveRow(index, -1)}
+                            disabled={index === 0}
+                            aria-label={`Move line ${index + 1} up`}
+                            title="Move up"
+                          >
+                            <HugeiconsIcon icon={ArrowUp01Icon} className="size-4" />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="size-7 rounded-l-none border-l border-border text-muted-foreground"
+                            onClick={() => moveRow(index, 1)}
+                            disabled={index === rows.length - 1}
+                            aria-label={`Move line ${index + 1} down`}
+                            title="Move down"
+                          >
+                            <HugeiconsIcon icon={ArrowDown01Icon} className="size-4" />
+                          </Button>
+                        </div>
                         <span className="flex size-7 items-center justify-center rounded-lg bg-primary/10 text-xs font-bold text-primary">
                           #{index + 1}
                         </span>
